@@ -2,7 +2,7 @@
 title: Roadmap
 summary: Implementation milestones M0 to M8 from an empty repo to v1.0.0, each with deliverables, tests, CI changes and a done-when check.
 status: active
-updated: 2026-11-27
+updated: 2026-11-30
 ---
 
 # Roadmap
@@ -28,13 +28,13 @@ The milestones below describe v1 as it was built. After M8, [0049](../decisions/
 |---|---|---|---|
 | M0 | Foundation and CI/CD | Empty package, all quality gates and the release pipeline proven | 0.1.0 (done) |
 | M1 | Domain, ports, storage, config | Core types, plug-in interfaces, SQLite with migrations, settings | 0.2.0 (done) |
-| M2 | NVV extractor | Text in, correct chunk keys out, guarded by a golden corpus | implemented, not yet released |
-| M3 | Ingest, `add`, `status`, `reextract` | **First usable tool**: collect sources and see pending chunks | implemented, not yet released |
-| M4 | Selection | Filter chain, occurrence ranker, cap, occurrence picker | implemented, not yet released |
-| M5 | Generation | LLM port, Claude adapter, versioned prompt, cache decorator | implemented, not yet released |
-| M6 | Anki export | AnkiConnect gateway, v1 note types, note builder, tags | implemented, not yet released |
-| M7 | `sync` | **First cards in Anki**: end-to-end run with partial-failure handling and dry run | implemented, not yet released |
-| M8 | v1 hardening | README, setup docs, manual release checklist, quality measurement | implemented (code and docs); the manual checks, the quality measurement and the 1.0.0 release are pending with the owner |
+| M2 | NVV extractor | Text in, correct chunk keys out, guarded by a golden corpus | 1.0.0 (done) |
+| M3 | Ingest, `add`, `status`, `reextract` | **First usable tool**: collect sources and see pending chunks | 1.0.0 (done) |
+| M4 | Selection | Filter chain, occurrence ranker, cap, occurrence picker | 1.0.0 (done) |
+| M5 | Generation | LLM port, Claude adapter, versioned prompt, cache decorator | 1.0.0 (done) |
+| M6 | Anki export | AnkiConnect gateway, v1 note types, note builder, tags | 1.0.0 (done) |
+| M7 | `sync` | **First cards in Anki**: end-to-end run with partial-failure handling and dry run | 1.0.0 (done) |
+| M8 | v1 hardening | README, setup docs, manual release checklist, quality measurement | 1.0.0 (done); the release checklist and the card quality measurement were not recorded before the release and are still open |
 
 ```
 M0 ─► M1 ─┬─► M2 ─► M3 ───────────────┐
