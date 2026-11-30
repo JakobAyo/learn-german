@@ -2,7 +2,7 @@
 title: NVV extraction
 summary: How the NVV extractor parses with spaCy, matches light verbs in ranked tiers, builds 0011 keys and context, and how its quality is guarded.
 status: active
-updated: 2026-11-26
+updated: 2026-11-30
 ---
 
 # NVV extraction
@@ -40,7 +40,7 @@ A verb counts as a light verb when its infinitive, with its own separable prefix
 Further rules:
 
 - If the verb has an object, a PP with *an, auf, bei, für, gegen, mit, nach, über* or *von* is the object's complement (*Wert legen auf*), never the NVV, even when the model labels it `cvc`.
-- *es gibt* and *es geht um* are skipped.
+- *es gibt* and *es geht um* are skipped, also when *es* hangs on an auxiliary that governs the verb: *es werde … geben*, *es hat … gegeben*, *ob es … geben kann*.
 - A reflexive pronoun (STTS `PRF`) attached to the verb as accusative or dative makes the key reflexive.
 - A token is a noun if its POS is `NOUN` or its STTS tag is `NN`, or if it is a capitalised numeral: the model tags *Acht* in *in Acht nehmen* as a numeral or proper noun.
 
@@ -67,7 +67,7 @@ After changing either file, run `make test-nlp`. If precision or recall drops be
 | Every 0011 row with a separated verb, perfect tense, subordinate clause, negation and passive | `tests/nlp/test_key_table.py` | yes |
 | Golden corpus: precision and recall at or above the baseline | `tests/nlp/test_golden_corpus.py`, `tests/data/nlp/` | yes |
 
-The golden corpus ([0031](../decisions/0031-guard-extraction-with-a-golden-corpus-baseline.md)) has 70 hand-written sentences, 20 of them without an NVV. Baseline with `de_core_news_lg` 3.8.0, recorded 2026-11-26:
+The golden corpus ([0031](../decisions/0031-guard-extraction-with-a-golden-corpus-baseline.md)) has 72 hand-written sentences, 22 of them without an NVV. The two added on 2026-11-30 are *es gibt* under an auxiliary; without that rule they are two false positives and precision falls below the baseline. Baseline with `de_core_news_lg` 3.8.0, recorded 2026-11-26:
 
 | Precision | Recall | True positives | False positives | False negatives |
 |---|---|---|---|---|

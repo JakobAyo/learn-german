@@ -14,6 +14,7 @@ from learn_german.application.selection import (
 )
 from learn_german.domain.errors import AnkiUnavailableError
 from learn_german.domain.models import (
+    SKIP_AFTER_FAILED_GENERATIONS,
     CardRequest,
     ChunkKey,
     ChunkKind,
@@ -127,6 +128,29 @@ def test_selector_skips_chunks_done_locally_even_if_anki_lacks_them(fixtures: Un
     selected = selector(fixtures).select(10)
 
     assert DECISION not in [s.chunk.key for s in selected]
+
+
+def fail_generation(uow: UnitOfWork, key: ChunkKey, times: int) -> None:
+    with uow:
+        for _ in range(times):
+            uow.chunk_states.record_error(key, "Prüfung", at=DEFAULT_NOW, failed_generation=True)
+
+
+def test_selector_leaves_out_a_skipped_chunk(fixtures: UnitOfWork) -> None:
+    fail_generation(fixtures, DECISION, SKIP_AFTER_FAILED_GENERATIONS)
+    fail_generation(fixtures, DISPOSAL, SKIP_AFTER_FAILED_GENERATIONS - 1)
+
+    selected = selector(fixtures).select(10)
+
+    assert [s.chunk.key for s in selected] == [DISPOSAL, QUESTION, FORCE, ROLE]
+
+
+def test_selector_retries_skipped_chunks_when_asked(fixtures: UnitOfWork) -> None:
+    fail_generation(fixtures, DECISION, SKIP_AFTER_FAILED_GENERATIONS)
+
+    selected = selector(fixtures).select(10, retry_skipped=True)
+
+    assert [s.chunk.key for s in selected] == [DECISION, DISPOSAL, QUESTION, FORCE, ROLE]
 
 
 def test_selector_with_cap_zero_selects_nothing(fixtures: UnitOfWork) -> None:

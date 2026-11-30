@@ -272,6 +272,65 @@ def test_find_matches_skips_existential_es_gibt() -> None:
     assert keys(sentence) == []
 
 
+def test_find_matches_skips_es_gibt_with_the_subject_on_a_werden_auxiliary() -> None:
+    sentence = parsed(
+        "Es es PRON PPER sb 1",
+        "werde werden AUX VAFIN oc 7",
+        "keinen kein DET PIAT nk 3",
+        "Abschluss Abschluss NOUN NN oa 5",
+        "mehr mehr ADV ADV mo 3",
+        "geben geben VERB VVINF oc 1",
+        ", -- PUNCT $, punct 7",
+        "verkündete verkünden VERB VVFIN ROOT 7",
+        "Merz Merz PROPN NE sb 7",
+        ". -- PUNCT $. punct 7",
+    )
+
+    assert keys(sentence) == []
+
+
+def test_find_matches_skips_es_gibt_in_the_perfect() -> None:
+    sentence = parsed(
+        "Es es PRON PPER sb 1",
+        "hat haben AUX VAFIN ROOT 1",
+        "lange lange ADV ADV mo 5",
+        "keinen kein DET PIAT nk 4",
+        "Abschluss Abschluss NOUN NN oa 5",
+        "gegeben geben VERB VVPP oc 1",
+    )
+
+    assert keys(sentence) == []
+
+
+def test_find_matches_skips_es_gibt_under_a_modal_in_a_subordinate_clause() -> None:
+    sentence = parsed(
+        "Ob ob SCONJ KOUS cp 5",
+        "es es PRON PPER ep 5",
+        "einen ein DET ART nk 3",
+        "Abschluss Abschluss NOUN NN oa 4",
+        "geben geben VERB VVINF oc 5",
+        "kann können AUX VMFIN sb 7",
+        ", -- PUNCT $, punct 7",
+        "ist sein AUX VAFIN ROOT 7",
+        "offen offen ADV ADJD pd 7",
+    )
+
+    assert keys(sentence) == []
+
+
+def test_find_matches_keeps_geben_under_an_auxiliary_with_a_real_subject() -> None:
+    sentence = parsed(
+        "Sie sie PRON PPER sb 1",
+        "hat haben AUX VAFIN ROOT 1",
+        "ihm er PRON PPER da 5",
+        "eine ein DET ART nk 4",
+        "Chance Chance NOUN NN oa 5",
+        "gegeben geben VERB VVPP oc 1",
+    )
+
+    assert keys(sentence) == ["chance|geben"]
+
+
 def test_find_matches_skips_es_geht_um() -> None:
     sentence = parsed(
         "Es es PRON PPER ep 1",

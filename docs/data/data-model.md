@@ -2,7 +2,7 @@
 title: Data model
 summary: SQLite tables and constraints, how chunk status and pending chunks are derived from candidates and pushed notes, and how migrations are applied.
 status: active
-updated: 2026-11-27
+updated: 2026-11-30
 ---
 
 # Data model
@@ -70,6 +70,7 @@ The last failure per chunk during a sync (0014). One row per chunk key at most; 
 | `chunk_key` | TEXT | Primary key |
 | `message` | TEXT | The error message shown in the run summary |
 | `failed_at` | TEXT | |
+| `failed_generations` | INTEGER | Unusable answers in a row (`GenerationError`); other failures keep it, and deleting the row on success resets it. At 3 the chunk is skipped ([0052](../decisions/0052-skip-chunks-after-three-failed-generations.md)) |
 
 ### `llm_cache`
 
@@ -92,7 +93,7 @@ Progress is tracked per chunk key, not per occurrence, because notes belong to a
 | some kinds | `partial` | the others |
 | every kind | `done` | none |
 
-With one note kind, `transformation` ([0049](../decisions/0049-drop-the-translation-card-and-the-hint-language.md)), a chunk is either `pending` or `done`; `partial` stays in the model for a later second kind. A chunk with a row in `chunk_errors` keeps its status, so a failed chunk stays `pending` and the next sync retries it. Anki stays the source of truth for deduplication (R11); `pushed_notes` is the local record and a fast path.
+With one note kind, `transformation` ([0049](../decisions/0049-drop-the-translation-card-and-the-hint-language.md)), a chunk is either `pending` or `done`; `partial` stays in the model for a later second kind. A chunk with a row in `chunk_errors` keeps its status, so a failed chunk stays `pending` and the next sync retries it, unless it has 3 failed generations: then it is skipped, and only `sync --retry-skipped` tries it ([0052](../decisions/0052-skip-chunks-after-three-failed-generations.md)). Anki stays the source of truth for deduplication (R11); `pushed_notes` is the local record and a fast path.
 
 ## Pending chunks
 
@@ -104,6 +105,7 @@ With one note kind, `transformation` ([0049](../decisions/0049-drop-the-translat
 | `kind` | `kind` of the key's oldest candidate row (lowest `id`) |
 | `occurrences` | `COUNT(*)` of the key's rows in `candidates`, over all sources |
 | `missing` | the note kinds with no row in `pushed_notes` for the key |
+| `failed_generations` | `chunk_errors.failed_generations` for the key, else 0; `PendingChunk.skipped` is true at 3 |
 
 A row in `pushed_notes` for a key without any candidate row is ignored. During `sync`, the Anki check can only narrow `missing` further: a note kind counts as present if `pushed_notes` or the Anki deck has it ([0033](../decisions/0033-count-a-note-as-present-if-the-local-record-or-anki-has-it.md)). So a locally done chunk is never sent to Anki, and a note the learner deleted in Anki is not re-created.
 
@@ -118,6 +120,7 @@ A row in `pushed_notes` for a key without any candidate row is ignored. During `
 |---|---|
 | `0001_initial.sql` | Creates the tables above. |
 | `0002_drop_translation_notes.sql` | Deletes the `pushed_notes` rows of the removed `translation` kind ([0049](../decisions/0049-drop-the-translation-card-and-the-hint-language.md)), so stored progress parses and a chunk's status depends on its transformation note alone. Translation notes in Anki are not touched. |
+| `0003_count_failed_generations.sql` | Adds `chunk_errors.failed_generations`, 0 for rows already there ([0052](../decisions/0052-skip-chunks-after-three-failed-generations.md)). |
 
 ## Related
 
