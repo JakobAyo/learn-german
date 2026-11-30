@@ -125,8 +125,8 @@ First preview a run without writing anything to Anki:
 learn-german sync --dry-run --cap 3
 ```
 
-This calls the Claude API and prints every note it would add. The generated content is
-cached, so the real run that follows does not pay for it again. A dry run works with Anki
+This calls the Claude API and prints every note it would add. Cards that pass their checks
+are cached, so the real run that follows does not pay for them again. A dry run works with Anki
 closed; it then only warns that it cannot check which notes Anki already has.
 
 Then add the notes:
@@ -145,7 +145,9 @@ repeating it is safe.
 
 If one chunk fails (the API is overloaded, the answer fails a check, Anki rejects a note),
 the run goes on, lists the failure in its summary, and the next `sync` tries the chunk
-again.
+again. A chunk whose answer is unusable three syncs in a row, usually because it is not
+really a Nomen-Verb-Verbindung, is skipped from then on; `learn-german status` counts the
+skipped chunks, and `learn-german sync --retry-skipped` tries them again.
 
 ### Other commands
 
@@ -162,7 +164,7 @@ learn-german -v sync           # log fetches, LLM calls and Anki actions to stde
 | Code | Meaning |
 |---|---|
 | `0` | Everything worked, or there was nothing to do. |
-| `1` | Some sources or chunks failed; the rest were done. The `failed` lines say why. A failed chunk is tried again by the next `sync`. |
+| `1` | Some sources or chunks failed; the rest were done. The `failed` lines say why. A failed chunk is tried again by the next `sync`, up to three failed generations in a row. |
 | `2` | The command stopped: a usage error, a missing setting, Anki not reachable, the API key rejected, or a database problem. The message says what to do. |
 
 ## Where data is stored

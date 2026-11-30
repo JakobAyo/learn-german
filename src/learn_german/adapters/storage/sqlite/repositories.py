@@ -161,20 +161,29 @@ class SqliteCandidateRepository:
                 oldest.kind,
                 counts.occurrences,
                 (SELECT group_concat(note_kind, ',') FROM pushed_notes
-                 WHERE pushed_notes.chunk_key = counts.chunk_key)
-            FROM counts JOIN candidates AS oldest ON oldest.id = counts.oldest_id
+                 WHERE pushed_notes.chunk_key = counts.chunk_key),
+                COALESCE(chunk_errors.failed_generations, 0)
+            FROM counts
+            JOIN candidates AS oldest ON oldest.id = counts.oldest_id
+            LEFT JOIN chunk_errors ON chunk_errors.chunk_key = counts.chunk_key
             ORDER BY counts.chunk_key
             """
         )
         chunks = []
-        for key, kind, occurrences, pushed in rows:
+        for key, kind, occurrences, pushed, failed_generations in rows:
             state = ChunkState(
                 key=ChunkKey(str(key)),
                 pushed=frozenset(NoteKind(value) for value in (pushed or "").split(",") if value),
             )
             if state.missing:
                 chunks.append(
-                    PendingChunk(state.key, ChunkKind(kind), int(occurrences), state.missing)
+                    PendingChunk(
+                        state.key,
+                        ChunkKind(kind),
+                        int(occurrences),
+                        state.missing,
+                        int(failed_generations),
+                    )
                 )
         return chunks
 
@@ -208,9 +217,10 @@ class SqliteChunkStateRepository:
             )
         )
         row = self._connection.execute(
-            "SELECT message, failed_at FROM chunk_errors WHERE chunk_key = ?", (key.value,)
+            "SELECT message, failed_at, failed_generations FROM chunk_errors WHERE chunk_key = ?",
+            (key.value,),
         ).fetchone()
-        error = None if row is None else ChunkError(str(row[0]), _from_text(row[1]))
+        error = None if row is None else ChunkError(str(row[0]), _from_text(row[1]), int(row[2]))
         return ChunkState(key=key, pushed=pushed, last_error=error)
 
     def record_pushed(
@@ -226,15 +236,23 @@ class SqliteChunkStateRepository:
             (key.value, note_kind.value, run_id.value, _to_text(at)),
         )
 
-    def record_error(self, key: ChunkKey, message: str, *, at: datetime) -> None:
-        self._connection.execute(
+    def record_error(
+        self, key: ChunkKey, message: str, *, at: datetime, failed_generation: bool = False
+    ) -> int:
+        row = self._connection.execute(
             """
-            INSERT INTO chunk_errors (chunk_key, message, failed_at) VALUES (?, ?, ?)
+            INSERT INTO chunk_errors (chunk_key, message, failed_at, failed_generations)
+            VALUES (?, ?, ?, ?)
             ON CONFLICT (chunk_key)
-            DO UPDATE SET message = excluded.message, failed_at = excluded.failed_at
+            DO UPDATE SET
+                message = excluded.message,
+                failed_at = excluded.failed_at,
+                failed_generations = failed_generations + excluded.failed_generations
+            RETURNING failed_generations
             """,
-            (key.value, message, _to_text(at)),
-        )
+            (key.value, message, _to_text(at), int(failed_generation)),
+        ).fetchone()
+        return int(row[0])
 
     def clear_error(self, key: ChunkKey) -> None:
         self._connection.execute("DELETE FROM chunk_errors WHERE chunk_key = ?", (key.value,))

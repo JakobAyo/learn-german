@@ -211,11 +211,16 @@ class ChunkStateRepository(Protocol):
         self, key: ChunkKey, note_kind: NoteKind, *, run_id: RunId, at: datetime
     ) -> None: ...
 
-    def record_error(self, key: ChunkKey, message: str, *, at: datetime) -> None:
-        """Remember why the chunk failed, replacing an earlier error."""
+    def record_error(
+        self, key: ChunkKey, message: str, *, at: datetime, failed_generation: bool = False
+    ) -> int:
+        """Remember why the chunk failed, replacing an earlier error. A `failed_generation`
+        adds one to the chunk's failed generations; returns their count afterwards (0052)."""
         ...
 
-    def clear_error(self, key: ChunkKey) -> None: ...
+    def clear_error(self, key: ChunkKey) -> None:
+        """Forget the chunk's error and its failed generations."""
+        ...
 
 
 class LLMCacheRepository(Protocol):

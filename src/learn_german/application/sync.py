@@ -11,8 +11,9 @@ from dataclasses import dataclass
 
 from learn_german.application.notes import NoteBuilder
 from learn_german.application.selection import ChunkSelector, SelectedChunk
-from learn_german.domain.errors import AnkiUnavailableError, ItemError
+from learn_german.domain.errors import AnkiUnavailableError, GenerationError, ItemError
 from learn_german.domain.models import (
+    SKIP_AFTER_FAILED_GENERATIONS,
     ChunkKey,
     ItemFailure,
     NoteDraft,
@@ -31,11 +32,13 @@ class ChunkOutcome:
 
     `notes` are the notes added, or in a dry run the notes that would be added. `error` is
     why the chunk stopped, if it did; notes added before the error stay in Anki (0040).
+    `skipped` is true when this failure made later syncs skip the chunk (0052).
     """
 
     key: ChunkKey
     notes: tuple[NoteDraft, ...]
     error: str | None = None
+    skipped: bool = False
 
     @property
     def failed(self) -> bool:
@@ -91,7 +94,7 @@ class SyncRun:
             completed=tuple(outcome.key for outcome in self._outcomes if not outcome.failed),
             notes_added=sum(len(outcome.notes) for outcome in self._outcomes),
             failures=tuple(
-                ItemFailure(outcome.key, outcome.error)
+                ItemFailure(outcome.key, outcome.error, outcome.skipped)
                 for outcome in self._outcomes
                 if outcome.error is not None
             ),
@@ -105,6 +108,7 @@ class SyncRun:
         pushed: list[NoteDraft] = []
         error: ItemError | None = None
         settled = False
+        skipped = False
         try:
             # Outside any unit of work: the cache opens its own (0036).
             content = services.provider.generate(request)
@@ -121,20 +125,24 @@ class SyncRun:
             settled = True
         finally:
             if not self.dry_run:
-                self._record(request.key, pushed, error, settled=settled)
-        return ChunkOutcome(request.key, tuple(pushed), None if error is None else str(error))
+                skipped = self._record(request.key, pushed, error, settled=settled)
+        return ChunkOutcome(
+            request.key, tuple(pushed), None if error is None else str(error), skipped
+        )
 
     def _record(
         self, key: ChunkKey, pushed: Sequence[NoteDraft], error: ItemError | None, *, settled: bool
-    ) -> None:
+    ) -> bool:
         """Save the notes pushed and the chunk's error in one unit of work (0014, 0025).
 
         `settled` is false when a fatal error interrupted the chunk: the pushed notes are
-        still saved, and the chunk's error is left as it was.
+        still saved, and the chunk's error is left as it was. Returns whether this error
+        made the chunk reach the skip limit (0052).
         """
         if not pushed and not settled:
-            return
+            return False
         services = self._services
+        failures = 0
         now = services.clock.now()
         with services.uow:
             for draft in pushed:
@@ -142,9 +150,12 @@ class SyncRun:
                     key, draft.note_kind, run_id=self.run_id, at=now
                 )
             if error is not None:
-                services.uow.chunk_states.record_error(key, str(error), at=now)
+                failures = services.uow.chunk_states.record_error(
+                    key, str(error), at=now, failed_generation=isinstance(error, GenerationError)
+                )
             elif settled:
                 services.uow.chunk_states.clear_error(key)
+        return failures >= SKIP_AFTER_FAILED_GENERATIONS
 
 
 class SyncService:
@@ -172,8 +183,11 @@ class SyncService:
         self.offline_selector = offline_selector
         self.clock = clock
 
-    def start(self, *, cap: int, dry_run: bool) -> SyncRun:
+    def start(self, *, cap: int, dry_run: bool, retry_skipped: bool = False) -> SyncRun:
         """Check Anki, then select up to `cap` chunks. Nothing is generated yet.
+
+        Chunks skipped after repeated failed generations are left out unless
+        `retry_skipped` (0052).
 
         A real run sets Anki up (deck and note types); a dry run only checks that Anki
         answers and, if it does not, goes on without deduplicating against Anki. Raises
@@ -186,7 +200,7 @@ class SyncService:
         return SyncRun(
             run_id=run_id,
             dry_run=dry_run,
-            selected=selector.select(cap),
+            selected=selector.select(cap, retry_skipped=retry_skipped),
             anki_unavailable=anki_unavailable,
             services=self,
         )

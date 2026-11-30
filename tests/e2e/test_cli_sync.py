@@ -319,6 +319,95 @@ def test_a_dry_run_records_no_errors(world: World) -> None:
     assert chunk_state(DECISION).last_error is None
 
 
+def test_a_dry_run_with_only_failures_does_not_claim_a_cache(world: World) -> None:
+    world.provider.fail = {DECISION}
+
+    result = world.run("sync", "--dry-run", "--cap", "1")
+
+    assert "0 chunks ready, 0 notes would be added.\nNothing was written to Anki.\n" in result.out
+    assert "cached" not in result.out
+
+
+def test_a_dry_run_says_its_cards_are_cached(world: World) -> None:
+    result = world.run("sync", "--dry-run", "--cap", "1")
+
+    assert "The cards above are cached, so the next sync adds them" in result.out
+
+
+# --- Skipping chunks that keep failing (0052) ------------------------------------------------
+
+
+def test_a_chunk_that_keeps_failing_generation_is_skipped_after_three_syncs(
+    world: World,
+) -> None:
+    world.provider.fail = {CRITICISM}
+
+    results = [world.run("sync") for _ in range(3)]
+
+    assert "Failed: 1 chunk. It stays pending" in results[1].out
+    assert "Skipped from now on: 1 chunk failed 3 generations in a row" in results[2].out
+    assert "  kritik|üben: fake provider fails" in results[2].out
+    assert world.requested().count(CRITICISM) == 3
+
+    fourth = world.run("sync")
+    status = world.run("status")
+
+    assert fourth.code == 0
+    assert "Nothing to sync" in fourth.out
+    assert world.requested().count(CRITICISM) == 3
+    assert "1 chunk skipped after 3 failed generations;" in status.out
+    assert "kritik|üben" not in status.out.split("skipped after")[1]
+
+
+def test_retry_skipped_tries_a_skipped_chunk_again_and_a_success_clears_it(
+    world: World,
+) -> None:
+    world.provider.fail = {CRITICISM}
+    for _ in range(3):
+        world.run("sync")
+    world.provider.fail = set()
+
+    retry = world.run("sync", "--retry-skipped")
+
+    assert retry.code == 0
+    assert pushed(world.anki)[-1] == (CRITICISM, TRANSFORMATION)
+    assert chunk_state(CRITICISM).last_error is None
+    assert "skipped" not in world.run("status").out
+
+
+def test_a_skipped_chunk_that_fails_again_on_retry_stays_skipped(world: World) -> None:
+    world.provider.fail = {CRITICISM}
+    for _ in range(3):
+        world.run("sync")
+
+    retry = world.run("sync", "--retry-skipped")
+
+    assert "Skipped from now on: 1 chunk" in retry.out
+    assert "Nothing to sync" in world.run("sync").out
+
+
+def test_rejected_notes_do_not_count_toward_skipping(world: World) -> None:
+    world.anki.reject = {(TRANSFORMATION, DECISION)}
+
+    for _ in range(3):
+        world.run("sync", "--cap", "1")
+
+    state = chunk_state(DECISION)
+    assert state.last_error is not None
+    assert state.last_error.failed_generations == 0
+    assert "skipped" not in world.run("status").out
+
+
+def test_dry_runs_do_not_count_toward_skipping(world: World) -> None:
+    world.provider.fail = {CRITICISM}
+
+    for _ in range(3):
+        world.run("sync", "--dry-run")
+
+    assert chunk_state(CRITICISM).last_error is None
+    assert "skipped" not in world.run("status").out
+
+
 # --- Preflight -------------------------------------------------------------------------------
 
 

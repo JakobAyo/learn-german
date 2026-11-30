@@ -83,6 +83,7 @@ Numbered decision records (ADRs). Why the project is the way it is, one decision
 - [Log with stdlib logging behind a global --verbose flag](decisions/0048-log-with-stdlib-logging-behind-a-global-verbose-flag.md) — A global --verbose/-v option turns on DEBUG for the learn_german loggers only, on stderr; third-party loggers stay at WARNING and a filter masks API keys.
 - [Drop the translation card and the hint language](decisions/0049-drop-the-translation-card-and-the-hint-language.md) — Each chunk now gets one transformation note; the translation-prompt note type, the translation field and the hint_language setting are removed.
 - [Show the NVV sentence on the front of the transformation card](decisions/0050-show-the-nvv-sentence-on-the-front-of-the-transformation-card.md) — The transformation card is inverted; the front shows the sentence with the NVV and asks for a verbal rewrite. Only the templates change, not the fields.
+- [Skip a chunk after three failed generations in a row](decisions/0052-skip-chunks-after-three-failed-generations.md) — chunk_errors counts unusable answers per chunk; at three, sync leaves the chunk out and status reports it, until sync --retry-skipped or a success.
 
 ### [development/](development/CLAUDE.md)
 

@@ -60,7 +60,7 @@ def _matches_for_verb(
     infinitive = verb_infinitive(verb, particle)
     if infinitive not in lexicon.light_verbs:
         return []
-    if infinitive in _EXPLETIVE_VERBS and any(_is_expletive(c) for c in children):
+    if infinitive in _EXPLETIVE_VERBS and _has_expletive_subject(sentence, verb):
         return []
     reflexive = any(c.tag == "PRF" and c.dep in _REFLEXIVE_DEPS for c in children)
 
@@ -137,6 +137,19 @@ def _is_noun(token: TokenView) -> bool:
     if token.pos == "NOUN" or token.tag == _COMMON_NOUN:
         return True
     return token.pos == "NUM" and token.text[:1].isupper()
+
+
+def _has_expletive_subject(sentence: ParsedSentence, verb: TokenView) -> bool:
+    """Whether *es* is the subject of the verb's clause: *es gibt*, but also *es werde …
+    geben*, *es hat … gegeben* and *ob es … geben kann*, where the parser hangs the subject
+    on the auxiliary that governs the verb."""
+    node: TokenView | None = verb
+    while node is not None:
+        if any(_is_expletive(c) for c in sentence.children(node)):
+            return True
+        parent = sentence.head_of(node)
+        node = parent if node.dep == "oc" and parent is not None and parent.pos == "AUX" else None
+    return False
 
 
 def _is_expletive(token: TokenView) -> bool:

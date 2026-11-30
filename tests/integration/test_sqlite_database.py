@@ -86,6 +86,21 @@ def test_migration_0002_drops_translation_notes_and_keeps_the_rest(tmp_path: Pat
     assert rows == [("entscheidung|treffen", "transformation")]
 
 
+def test_migration_0003_starts_existing_errors_at_zero_failed_generations(
+    tmp_path: Path,
+) -> None:
+    connection = _raw(tmp_path / "lg.db")
+    migrate(connection, MIGRATIONS[:2])
+    connection.execute(
+        "INSERT INTO chunk_errors VALUES ('abschluss|geben', 'm', '2026-11-30T14:40:00+00:00')"
+    )
+
+    migrate(connection, MIGRATIONS[:3])
+
+    rows = connection.execute("SELECT chunk_key, failed_generations FROM chunk_errors")
+    assert rows.fetchall() == [("abschluss|geben", 0)]
+
+
 def test_failed_migration_keeps_previous_version(tmp_path: Path) -> None:
     connection = _raw(tmp_path / "lg.db")
     broken = Migration(LATEST + 1, "9999_broken.sql", "CREATE TABLE half (a);\nNOT SQL;")
@@ -131,7 +146,10 @@ def test_unit_of_work_takes_the_write_lock_on_entry(tmp_path: Path) -> None:
     other.execute("PRAGMA busy_timeout = 0")
 
     with uow, pytest.raises(sqlite3.OperationalError, match="locked"):
-        other.execute("INSERT INTO chunk_errors VALUES ('rolle|spielen', 'm', 't')")
+        other.execute(
+            "INSERT INTO chunk_errors (chunk_key, message, failed_at) "
+            "VALUES ('rolle|spielen', 'm', 't')"
+        )
 
 
 def test_database_folder_that_cannot_be_created_is_refused(tmp_path: Path) -> None:

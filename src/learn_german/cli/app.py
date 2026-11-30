@@ -145,8 +145,17 @@ def create_app(overrides: Overrides | None = None) -> typer.Typer:
             bool,
             typer.Option(
                 "--dry-run",
-                help="Generate and print the notes without adding them to Anki. The generated "
-                "content is cached, so a following sync does not pay for it again.",
+                help="Generate and print the notes without adding them to Anki. Cards that "
+                "pass their checks are cached, so a following sync does not ask the LLM "
+                "again. Failures are not recorded.",
+            ),
+        ] = False,
+        retry_skipped: Annotated[
+            bool,
+            typer.Option(
+                "--retry-skipped",
+                help="Also try the chunks skipped after repeated failed generations, for "
+                "example after a prompt or model change.",
             ),
         ] = False,
     ) -> None:
@@ -154,7 +163,7 @@ def create_app(overrides: Overrides | None = None) -> typer.Typer:
         try:
             settings = load_settings({"cap": cap})
             with sync_service(settings, overrides) as service:
-                run = service.start(cap=settings.cap, dry_run=dry_run)
+                run = service.start(cap=settings.cap, dry_run=dry_run, retry_skipped=retry_skipped)
                 summary = _sync_chunks(run)
         except FatalError as exc:
             typer.echo(presenters.fatal_error(exc), err=True)

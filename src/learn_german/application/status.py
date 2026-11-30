@@ -34,6 +34,8 @@ class StatusReport:
     """Chunks with some but not all of their notes pushed (none while there is one kind, 0049)."""
     top_chunks: tuple[PendingChunk, ...]
     """The best-ranked pending and partial chunks, best first."""
+    skipped: int = 0
+    """Chunks `sync` leaves out after repeated failed generations; not in the counts above."""
 
 
 class ShowStatus:
@@ -64,7 +66,8 @@ class ShowStatus:
                 )
                 for source_id, source in latest
             )
-            chunks = self._uow.candidates.pending_chunks()
+            pending = self._uow.candidates.pending_chunks()
+        chunks = [chunk for chunk in pending if not chunk.skipped]
         partial = sum(chunk.missing != frozenset(NoteKind) for chunk in chunks)
         return StatusReport(
             source_count=len(sources),
@@ -72,4 +75,5 @@ class ShowStatus:
             pending=len(chunks) - partial,
             partial=partial,
             top_chunks=tuple(self._ranker.rank(chunks)[:top]),
+            skipped=len(pending) - len(chunks),
         )

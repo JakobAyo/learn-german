@@ -47,11 +47,18 @@ class ChunkSelector:
         self._ranker = ranker
         self._picker = picker
 
-    def select(self, limit: int) -> list[SelectedChunk]:
-        """Up to `limit` chunks, best first (R12, R13)."""
+    def select(self, limit: int, *, retry_skipped: bool = False) -> list[SelectedChunk]:
+        """Up to `limit` chunks, best first (R12, R13). Skipped chunks take part only with
+        `retry_skipped` (0052)."""
         with self._uow:
             pending = self._uow.candidates.pending_chunks()
-        passed = self._filter.apply(pending)
+        eligible = [chunk for chunk in pending if retry_skipped or not chunk.skipped]
+        if len(eligible) < len(pending):
+            logger.info(
+                "Leaving out %d chunks skipped after repeated failed generations",
+                len(pending) - len(eligible),
+            )
+        passed = self._filter.apply(eligible)
         chosen = cap(self._ranker.rank(passed), limit)
         logger.info(
             "Selected %d of %d pending chunks (%d left after filtering, cap %d)",

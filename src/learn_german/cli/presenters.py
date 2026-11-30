@@ -10,6 +10,7 @@ from learn_german.application.sync import ChunkOutcome, SyncRun
 from learn_german.domain.errors import LearnGermanError
 from learn_german.domain.models import (
     CHUNK_KEY_FIELD,
+    SKIP_AFTER_FAILED_GENERATIONS,
     NoteDraft,
     NoteKind,
     PendingChunk,
@@ -63,6 +64,12 @@ def status_report(report: StatusReport) -> str:
     lines = [f"{plural(report.source_count, 'source')} stored. Most recent:"]
     lines += [f"  {_source_line(source)}" for source in report.recent_sources]
     lines += ["", _pending_line(report)]
+    if report.skipped:
+        lines.append(
+            f"{plural(report.skipped, 'chunk')} skipped after "
+            f"{SKIP_AFTER_FAILED_GENERATIONS} failed generations; "
+            "`learn-german sync --retry-skipped` tries them again."
+        )
     if report.top_chunks:
         lines.append("Next for `sync`, best first (Anki is not checked here):")
         width = max(len(chunk.key.value) for chunk in report.top_chunks)
@@ -176,22 +183,35 @@ def run_summary(summary: RunSummary, *, stopped: bool = False) -> str:
         lines = [
             f"Dry run {summary.run_id}: {chunks} ready, "
             f"{plural(summary.notes_added, 'note')} would be added.",
-            "Nothing was written to Anki. The generated content is cached, so the next sync "
-            "does not pay for it again.",
+            "Nothing was written to Anki.",
         ]
+        if summary.completed:
+            lines[-1] += (
+                " The cards above are cached, so the next sync adds them without asking the "
+                "LLM again."
+            )
     else:
         lines = [
             f"Run {summary.run_id}: {chunks} done, {plural(summary.notes_added, 'note')} added "
             f"to Anki, tagged run::{summary.run_id}."
         ]
-    if summary.failures:
-        count = len(summary.failures)
+    retried = [failure for failure in summary.failures if not failure.skipped]
+    skipped = [failure for failure in summary.failures if failure.skipped]
+    if retried:
+        count = len(retried)
         them = "it" if count == 1 else "them"
         lines.append(
             f"Failed: {plural(count, 'chunk')}. {'It stays' if count == 1 else 'They stay'} "
             f"pending, and the next sync tries {them} again:"
         )
-        lines += [f"  {failure.key}: {failure.message}" for failure in summary.failures]
+        lines += [f"  {failure.key}: {failure.message}" for failure in retried]
+    if skipped:
+        lines.append(
+            f"Skipped from now on: {plural(len(skipped), 'chunk')} failed "
+            f"{SKIP_AFTER_FAILED_GENERATIONS} generations in a row, so later syncs leave "
+            f"{'it' if len(skipped) == 1 else 'them'} out; `sync --retry-skipped` tries again:"
+        )
+        lines += [f"  {failure.key}: {failure.message}" for failure in skipped]
     if stopped:
         lines.append("The run stopped early because of the error below.")
     return "\n".join(lines)

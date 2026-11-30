@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import NewType, Self
+from typing import Final, NewType, Self
 
 SourceId = NewType("SourceId", int)
 """Identity the storage assigns to a source when it is first stored."""
@@ -204,12 +204,21 @@ class Candidate:
             raise ValueError("candidate sentence must not be empty")
 
 
+SKIP_AFTER_FAILED_GENERATIONS: Final = 3
+"""Failed generations after which `sync` stops asking for a chunk (0052)."""
+
+
 @dataclass(frozen=True, slots=True)
 class ChunkError:
-    """The last failure recorded for a chunk during a sync (0014)."""
+    """The last failure recorded for a chunk during a sync (0014).
+
+    `failed_generations` counts the syncs in a row whose answer for the chunk was unusable
+    (a `GenerationError`); other failures leave it as it was, a success clears the record.
+    """
 
     message: str
     failed_at: datetime
+    failed_generations: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,6 +252,13 @@ class PendingChunk:
     kind: ChunkKind
     occurrences: int
     missing: frozenset[NoteKind]
+    failed_generations: int = 0
+    """Unusable answers in a row so far (0052)."""
+
+    @property
+    def skipped(self) -> bool:
+        """Whether `sync` leaves the chunk out unless asked to retry skipped chunks (0052)."""
+        return self.failed_generations >= SKIP_AFTER_FAILED_GENERATIONS
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,10 +311,12 @@ class NoteDraft:
 
 @dataclass(frozen=True, slots=True)
 class ItemFailure:
-    """A chunk that failed during a run, and why."""
+    """A chunk that failed during a run, and why. `skipped` is true when this failure made
+    the chunk skipped by later syncs (0052)."""
 
     key: ChunkKey
     message: str
+    skipped: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -11,6 +11,7 @@ import pytest
 from learn_german.adapters.storage.sqlite import MEMORY, SqliteUnitOfWork, open_database
 from learn_german.domain.errors import DatabaseError, DuplicateSourceError
 from learn_german.domain.models import (
+    SKIP_AFTER_FAILED_GENERATIONS,
     Candidate,
     ChunkError,
     ChunkKey,
@@ -365,6 +366,48 @@ def test_chunk_state_clear_error(uow: UnitOfWork) -> None:
 
     with uow:
         assert uow.chunk_states.get(KEY).last_error is None
+
+
+def test_chunk_state_counts_failed_generations_and_keeps_them_on_other_errors(
+    uow: UnitOfWork,
+) -> None:
+    with uow:
+        counts = [
+            uow.chunk_states.record_error(KEY, "Prüfung", at=DEFAULT_NOW, failed_generation=True),
+            uow.chunk_states.record_error(KEY, "Prüfung", at=DEFAULT_NOW, failed_generation=True),
+            uow.chunk_states.record_error(KEY, "Zeitüberschreitung", at=DEFAULT_NOW),
+        ]
+
+    with uow:
+        error = uow.chunk_states.get(KEY).last_error
+
+    assert counts == [1, 2, 2]
+    assert error == ChunkError("Zeitüberschreitung", DEFAULT_NOW, failed_generations=2)
+
+
+def test_chunk_state_clear_error_resets_failed_generations(uow: UnitOfWork) -> None:
+    with uow:
+        uow.chunk_states.record_error(KEY, "Prüfung", at=DEFAULT_NOW, failed_generation=True)
+        uow.chunk_states.clear_error(KEY)
+        count = uow.chunk_states.record_error(
+            KEY, "Prüfung", at=DEFAULT_NOW, failed_generation=True
+        )
+
+    assert count == 1
+
+
+def test_pending_chunks_carry_failed_generations(uow: UnitOfWork) -> None:
+    source_id = add_source(uow)
+    with uow:
+        uow.candidates.add_all(source_id, [make_candidate()])
+        for _ in range(SKIP_AFTER_FAILED_GENERATIONS):
+            uow.chunk_states.record_error(KEY, "Prüfung", at=DEFAULT_NOW, failed_generation=True)
+
+    with uow:
+        (chunk,) = uow.candidates.pending_chunks()
+
+    assert chunk.failed_generations == SKIP_AFTER_FAILED_GENERATIONS
+    assert chunk.skipped
 
 
 def test_chunk_state_rejects_naive_time(uow: UnitOfWork) -> None:
