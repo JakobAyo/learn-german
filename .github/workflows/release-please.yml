@@ -20,7 +20,7 @@ jobs:
       # Pitfall 2: a PR opened with GITHUB_TOKEN triggers no workflows, so the
       # release PR's required checks would never run. Use a fine-grained token
       # limited to this repository (contents + pull requests: write).
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
         id: release
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
@@ -36,7 +36,7 @@ jobs:
           ref: ${{ fromJSON(steps.release.outputs.pr).headBranchName }}
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
       - if: ${{ steps.release.outputs.prs_created == 'true' }}
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - if: ${{ steps.release.outputs.prs_created == 'true' }}
         name: Refresh uv.lock on the release branch
         run: |
